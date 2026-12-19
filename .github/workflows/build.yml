@@ -11,6 +11,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Fix AndroidManifest namespace
+        run: |
+          NS="http://schemas.""https://android.com"
+          sed -i "s|xmlns:android=\"[^\"]*\"|xmlns:android=\"${NS}\"|g" app/src/main/AndroidManifest.xml
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
