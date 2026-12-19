@@ -22,28 +22,28 @@
   const LS = {
     blocked: 'rvanka_blocked_v2',
     settings: 'rvanka_settings_v2',
-    cache: 'rvanka_msgcache_v2',     // кольцевой буфер в localStorage (fallback)
+    cache: 'rvanka_msgcache_v2',
     fabpos: 'rvanka_fabpos_v2',
     ghostProgress: 'rvanka_delgroups_v2'
   };
 
   const DEFAULT_SETTINGS = {
-    mode: 'hide',                    // hide | crash
-    ghost: false,                    // анти-прочтение
-    ghostOnce: false,                // разовый пропуск readHistory
-    antiDelete: true,                // антиудаление сообщений
-    antiShock: false,                // мгновенный блюр входящего медиа
-    shockThreshold: 15,              // % тёмно-красных пикселей
-    antilag: true,                   // анти-юникод-бомбы
-    antiCrashStickers: true,         // антикраш-стикеры
-    maxStickers: 12,                 // лимит одновременных аним. стикеров
-    antiscam: false,                 // полное удаление входящих ссылок
-    antiSpoof: true,                 // анти-подмена ссылок
-    antiAds: true,                   // антиреклама Telegram
-    energy: false,                   // энергосбережение
-    energyMax: false,                // максимальная экономия (без canvas)
-    sendLock: false,                 // блокировка случайной отправки
-    stickerBlacklist: {}             // docId -> true
+    mode: 'hide',
+    ghost: false,
+    ghostOnce: false,
+    antiDelete: true,
+    antiShock: false,
+    shockThreshold: 15,
+    antilag: true,
+    antiCrashStickers: true,
+    maxStickers: 12,
+    antiscam: false,
+    antiSpoof: true,
+    antiAds: true,
+    energy: false,
+    energyMax: false,
+    sendLock: false,
+    stickerBlacklist: {}
   };
 
   function lsGet(key, fallback) {
@@ -52,13 +52,14 @@
       return v ? JSON.parse(v) : fallback;
     } catch (e) { return fallback; }
   }
+
   function lsSet(key, val) {
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
   }
 
   let blocked = lsGet(LS.blocked, {}) || {};
   let settings = Object.assign({}, DEFAULT_SETTINGS, lsGet(LS.settings, {}) || {});
-  let msgCache = lsGet(LS.cache, {}) || {};   // chatId:mid -> {author,time,text,attach}
+  let msgCache = lsGet(LS.cache, {}) || {};
 
   function saveBlocked() { lsSet(LS.blocked, blocked); updateBadge(); }
   function saveSettings() { lsSet(LS.settings, settings); }
@@ -66,35 +67,41 @@
   function cachePut(key, rec) {
     msgCache[key] = rec;
     const keys = Object.keys(msgCache);
-    const LIMIT = 400; // жёсткий лимит записей
+    const LIMIT = 400;
     if (keys.length > LIMIT) {
       keys.sort((a, b) => (msgCache[a].t || 0) - (msgCache[b].t || 0));
       for (let i = 0; i < keys.length - LIMIT; i++) delete msgCache[keys[i]];
     }
     try { lsSet(LS.cache, msgCache); } catch (e) {
-      // переполнение квоты — чистим половину
       const ks = Object.keys(msgCache);
       ks.slice(0, Math.floor(ks.length / 2)).forEach(k => delete msgCache[k]);
       try { lsSet(LS.cache, msgCache); } catch (e2) {}
     }
   }
-  function cacheRemove(key) { delete msgCache[key]; try { lsSet(LS.cache, msgCache); } catch (e) {} }
+
+  function cacheRemove(key) {
+    delete msgCache[key];
+    try { lsSet(LS.cache, msgCache); } catch (e) {}
+  }
 
   /* IndexedDB для антиудаления (основной), localStorage — fallback */
   let idb = null;
+
   function idbOpen() {
     return new Promise((resolve) => {
       try {
         const req = indexedDB.open('rvanka_antidelete', 1);
         req.onupgradeneeded = () => {
           const db = req.result;
-          if (!db.objectStoreNames.contains('msgs')) db.createObjectStore('msgs', { keyPath: 'k' });
+          if (!db.objectStoreNames.contains('msgs'))
+            db.createObjectStore('msgs', { keyPath: 'k' });
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => resolve(null);
       } catch (e) { resolve(null); }
     });
   }
+
   function idbPut(rec) {
     if (!idb) return;
     try {
@@ -102,6 +109,7 @@
       tx.objectStore('msgs').put(rec);
     } catch (e) {}
   }
+
   function idbDelete(k) {
     if (!idb) return;
     try {
@@ -122,12 +130,17 @@
     const m = String(href || '').match(/(?:https?:\/\/)?(?:www\.)?t\.me\/([A-Za-z0-9_]{3,})\/?$/);
     return m ? m[1] : null;
   }
-  function isBlockedId(id) { return isUserId(id) && !!blocked[String(id).trim()]; }
+
+  function isBlockedId(id) {
+    return isUserId(id) && !!blocked[String(id).trim()];
+  }
+
   function isBlockedUsername(u) {
     u = normUser(u);
     if (!u) return false;
     return Object.values(blocked).some(r => normUser(r.username) === u);
   }
+
   function getEntryByUsername(u) {
     u = normUser(u);
     const e = Object.entries(blocked).find(([, r]) => normUser(r.username) === u);
@@ -147,20 +160,24 @@
     for (const id of c) if (isUserId(id)) return String(id).trim();
     return null;
   }
+
   function getAuthorName(bubble, id) {
     const el = bubble.querySelector('.name .peer-title, .peer-title');
     return (el ? el.textContent.trim() : '') || `ID ${id}`;
   }
+
   function currentChatId() {
     const info = document.querySelector('.chat-info');
     if (!info) return null;
     return info.getAttribute('data-peer-id') ||
            info.querySelector('[data-peer-id]')?.getAttribute('data-peer-id') || null;
   }
+
   function currentChatTitle() {
     const el = document.querySelector('.chat-info .peer-title');
     return el ? el.textContent.trim() : 'этот чат';
   }
+
   function bubbleMid(b) {
     return b.getAttribute('data-mid') || b.id?.replace(/\D/g, '') || null;
   }
@@ -268,1338 +285,807 @@
     .rv-modal-box .rv-url { word-break: break-all; color: #ff9f0a; margin: 8px 0; }
     /* антиреклама */
     .rv-adhidden { display: none !important; }
-    /* энергосбережение */
-    body.rv-energy * {
-      backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
-      box-shadow: none !important; transition: none !important; animation-duration: .01s !important;
-    }
-    body.rv-energy video, body.rv-energy .video, body.rv-energy .gif, body.rv-energy .round {
-      animation-play-state: paused !important;
-    }
+    /* продолжение CSS */
+    .rv-adhidden { display: none !important; }
   `;
 
-  function injectStyles() {
-    if (document.getElementById('rv-styles')) return;
-    const s = document.createElement('style');
-    s.id = 'rv-styles'; s.textContent = css;
-    (document.head || document.documentElement).appendChild(s);
+  function addStyle() {
+    if (document.getElementById('rvanka-style')) return;
+    const style = document.createElement('style');
+    style.id = 'rvanka-style';
+    style.textContent = css;
+    document.head.appendChild(style);
   }
 
   /* ================================================================
-     4. ТОСТ, КРАШ, МОДАЛКИ
+     4. УВЕДОМЛЕНИЯ
   ================================================================ */
-  function toast(msg, ms) {
-    document.querySelectorAll('.rv-toast').forEach(t => t.remove());
-    const t = document.createElement('div');
-    t.className = 'rv-toast'; t.textContent = msg;
-    document.body.appendChild(t);
-    setTimeout(() => t.remove(), ms || 2600);
-  }
-
-  function fakeCrash() {
-    if (document.getElementById('rv-crash')) return;
-    const o = document.createElement('div');
-    o.id = 'rv-crash';
-    o.style.cssText = 'position:fixed;inset:0;background:#000;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#777;font:14px system-ui;text-align:center;padding:20px;';
-    o.innerHTML = '<div style="font-size:34px">✕</div><div>Не удаётся подключиться.<br>Перезапуск Telegram…</div>';
-    document.documentElement.appendChild(o);
-    setTimeout(() => location.reload(), 1400);
-  }
-
-  function modal(html) {
-    return new Promise((resolve) => {
-      const m = document.createElement('div');
-      m.className = 'rv-modal';
-      const box = document.createElement('div');
-      box.className = 'rv-modal-box';
-      box.innerHTML = html;
-      m.appendChild(box);
-      document.body.appendChild(m);
-      const done = (v) => { m.remove(); resolve(v); };
-      m.addEventListener('click', (e) => { if (e.target === m) done(null); });
-      box.querySelectorAll('[data-rv]').forEach(b =>
-        b.addEventListener('click', () => done(b.getAttribute('data-rv'))));
-      return done;
-    });
-  }
-
-  function confirmDialog(text) {
-    return modal(`<div>${text}</div>
-      <div style="display:flex;gap:8px;margin-top:14px">
-        <button class="rv-btn rv-add" data-rv="1" style="flex:1">Да</button>
-        <button class="rv-btn rv-stop" data-rv="" style="flex:1">Отмена</button>
-      </div>`).then(v => v === '1');
-  }
-
-  /* ================================================================
-     5. ПЕРЕТАСКИВАЕМЫЙ FAB + ПАНЕЛЬ С 5 ВКЛАДКАМИ
-  ================================================================ */
-  const TABS = ['Чаты', 'Ограничения', 'Призрак', 'Защита', 'Энергосбережение'];
-  let activeTab = 0;
-  let panelOpen = false;
-  let fabEl = null, panelEl = null;
-
-  function clampPos(x, y, w, h) {
-    return {
-      x: Math.max(4, Math.min(x, window.innerWidth - w - 4)),
-      y: Math.max(4, Math.min(y, window.innerHeight - h - 4))
-    };
-  }
-
-  function makeDraggable(el, onTap, onMoveEnd) {
-    let sx = 0, sy = 0, ox = 0, oy = 0, dragging = false, moved = false;
-    el.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button, input, .rv-toggle, a')) return;
-      dragging = true; moved = false;
-      sx = e.clientX; sy = e.clientY;
-      ox = parseFloat(el.style.left) || 0;
-      oy = parseFloat(el.style.top) || 0;
-      try { el.setPointerCapture(e.pointerId); } catch (err) {}
-    });
-    el.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - sx, dy = e.clientY - sy;
-      if (!moved && Math.hypot(dx, dy) > 7) moved = true; // порог тап/драг
-      if (moved) {
-        const p = clampPos(ox + dx, oy + dy, el.offsetWidth, el.offsetHeight);
-        el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
-      }
-    });
-    el.addEventListener('pointerup', (e) => {
-      if (!dragging) return;
-      dragging = false;
-      if (!moved) { onTap && onTap(e); return; }
-      // прилипание FAB к ближайшему краю
-      if (el === fabEl) {
-        const cx = parseFloat(el.style.left) + el.offsetWidth / 2;
-        const p = clampPos(cx < window.innerWidth / 2 ? 6 : window.innerWidth - el.offsetWidth - 6,
-                           parseFloat(el.style.top), el.offsetWidth, el.offsetHeight);
-        el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
-      }
-      onMoveEnd && onMoveEnd(parseFloat(el.style.left), parseFloat(el.style.top));
-    });
-    el.addEventListener('pointercancel', () => { dragging = false; });
+  function toast(msg, ms = 2200) {
+    const old = document.querySelector('.rv-toast');
+    if (old) old.remove();
+    const el = document.createElement('div');
+    el.className = 'rv-toast';
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), ms);
   }
 
   function updateBadge() {
-    if (fabEl) fabEl.textContent = 'RV ' + Object.keys(blocked).length;
-  }
-
-  function mountUI() {
-    if (fabEl) return;
-    fabEl = document.createElement('button');
-    fabEl.id = 'rv-fab'; fabEl.className = 'rv-fab'; fabEl.type = 'button';
-    const pos = lsGet(LS.fabpos, null);
-    fabEl.style.left = (pos && isFinite(pos.x)) ? pos.x + 'px' : (window.innerWidth - 76) + 'px';
-    fabEl.style.top = (pos && isFinite(pos.y)) ? pos.y + 'px' : (window.innerHeight - 190) + 'px';
-    makeDraggable(fabEl,
-      () => { panelOpen = !panelOpen; renderPanel(); },
-      (x, y) => lsSet(LS.fabpos, { x, y }));
-    document.body.appendChild(fabEl);
-    updateBadge();
-    window.addEventListener('resize', () => {
-      [fabEl, panelEl].forEach(el => {
-        if (!el || el.style.display === 'none') return;
-        const p = clampPos(parseFloat(el.style.left) || 0, parseFloat(el.style.top) || 0,
-                           el.offsetWidth, el.offsetHeight);
-        el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
-      });
-    });
-  }
-
-  function setTab(i) {
-    activeTab = i;
-    renderPanel();
-  }
-
-  function el(tag, cls, text) {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text != null) e.textContent = text;
-    return e;
-  }
-
-  function toggleRow(label, checked, onChange, note) {
-    const row = el('div', 'rv-row');
-    const name = el('span', 'rv-name', label);
-    const t = el('label', 'rv-toggle');
-    const inp = document.createElement('input');
-    inp.type = 'checkbox'; inp.checked = !!checked;
-    inp.addEventListener('change', () => onChange(inp.checked));
-    t.append(inp, el('span', 'rv-sl'));
-    row.append(name, t);
-    const wrap = el('div');
-    wrap.appendChild(row);
-    if (note) wrap.appendChild(el('div', 'rv-note', note));
-    return wrap;
-  }
-
-  function renderPanel() {
-    if (!panelOpen) { if (panelEl) { panelEl.remove(); panelEl = null; } return; }
-    if (!panelEl) {
-      panelEl = el('div', 'rv-panel');
-      const pos = lsGet(LS.fabpos, null);
-      panelEl.style.left = Math.max(4, window.innerWidth - 360) + 'px';
-      panelEl.style.top = Math.max(4, (pos ? pos.y - 420 : window.innerHeight - 560)) + 'px';
-      makeDraggable(panelEl, null, (x, y) => lsSet(LS.fabpos, { x, y }));
-      document.body.appendChild(panelEl);
-      panelEl.addEventListener('pointerdown', (e) => {
-        if (!e.target.closest('.rv-head')) return;
-        e.preventDefault();
-      });
-    }
-    panelEl.innerHTML = '';
-    panelEl.style.touchAction = 'pan-y';
-
-    const head = el('div', 'rv-head');
-    const title = el('span', 'rv-title', 'RVANKA · ' + Object.keys(blocked).length);
-    const x = el('button', 'rv-x', '✕');
-    x.addEventListener('click', () => { panelOpen = false; renderPanel(); });
-    head.append(title, x);
-    panelEl.appendChild(head);
-
-    const tabs = el('div', 'rv-tabs');
-    TABS.forEach((name, i) => {
-      const b = el('button', i === activeTab ? 'on' : '', name);
-      if (i === activeTab) b.classList.add('on');
-      b.addEventListener('click', () => setTab(i));
-      tabs.appendChild(b);
-    });
-    panelEl.appendChild(tabs);
-
-    const body = el('div');
-    panelEl.appendChild(body);
-    [renderTabChats, renderTabLimits, renderTabGhost, renderTabGuard, renderTabEnergy][activeTab](body);
-
-    const p = clampPos(parseFloat(panelEl.style.left) || 0, parseFloat(panelEl.style.top) || 0,
-                       panelEl.offsetWidth, panelEl.offsetHeight);
-    panelEl.style.left = p.x + 'px'; panelEl.style.top = p.y + 'px';
-  }
-
-  /* ================================================================
-     6. ДВИЖОК СКРЫТИЯ (общий для всех вкладок)
-  ================================================================ */
-  const processedBubbles = new WeakSet();
-
-  function captureUsernameFromProfile() {
-    // строго внутри контейнера профиля, не по всей странице
-    const scope = document.querySelector('.popup, .sidebar-right .profile, .profile');
-    if (!scope) return null;
-    const a = scope.querySelector('a[href*="t.me/"]');
-    const u = a ? usernameFromLink(a.getAttribute('href')) : null;
-    if (!u) return null;
-    // привязка временного ключа u_<username> к числовому id
-    for (const [id, rec] of Object.entries(blocked)) {
-      if (id.startsWith('u_') && normUser(rec.username) === u) {
-        const pid = currentChatId();
-        if (isUserId(pid)) {
-          blocked[pid] = Object.assign({}, rec, { username: u });
-          delete blocked[id];
-          saveBlocked();
-        }
-        return u;
-      }
-    }
-    return u;
-  }
-
-  function hideBubble(b) {
-    if (settings.mode === 'crash') {
-      b.classList.remove('rv-hidden');
-      if (!b.querySelector('.rv-stickertag')) {
-        const tag = el('button', 'rv-stickertag', '⚠ скрыто: заблокированный автор');
-        tag.addEventListener('click', () => fakeCrash());
-        b.appendChild(tag);
-      }
-    } else {
-      b.classList.add('rv-hidden');
-    }
-  }
-
-  function processBubble(b) {
-    if (!b || !b.classList) return;
-    const id = getAuthorId(b);
-    if (id && isBlockedId(id)) { hideBubble(b); return; }
-
-    // скрытие ответов и пересылок от заблокированного
-    const checkPeer = (scope) => {
-      if (!scope) return;
-      const pid = scope.getAttribute('data-peer-id') ||
-                  scope.querySelector('[data-peer-id]')?.getAttribute('data-peer-id');
-      if (isBlockedId(pid)) {
-        if (settings.mode === 'hide') scope.classList.add('rv-hidden');
-        else scope.style.opacity = '0.15';
-      }
-    };
-    checkPeer(b.querySelector('.reply'));
-    b.querySelectorAll('.reply, .forwarded, [data-peer-id].reply, .user-title[data-peer-id]').forEach(checkPeer);
-
-    if (!b.classList.contains('is-out') && id && !isBlockedId(id)) addChip(b, id);
-    if (settings.antilag) antilagProcess(b);
-    if (settings.antiscam) antiscamProcess(b);
-    if (settings.antiShock || settings.energy) antiShockProcess(b);
-    if (settings.antiCrashStickers || settings.energy) stickerGuardProcess(b);
-    if (settings.antiDelete) antiDeleteScan(b);
-  }
-
-  function addChip(bubble, id) {
-    if (bubble.querySelector('.rv-chip')) return;
-    const name = bubble.querySelector('.name');
-    if (!name) return;
-    const chip = el('button', 'rv-chip', 'В игнор');
-    chip.type = 'button';
-    chip.addEventListener('click', (e) => {
-      e.preventDefault(); e.stopPropagation();
-      const label = getAuthorName(bubble, id);
-      blocked[id] = { name: label, username: null, added: Date.now() };
-      saveBlocked(); renderPanel(); scheduleSweep();
-      toast('Пользователь в игноре.');
-    });
-    name.appendChild(chip);
-  }
-
-  let sweepTimer = 0, rafQueued = false;
-  function scheduleSweep() {
-    if (sweepTimer) return;
-    sweepTimer = setTimeout(() => { sweepTimer = 0; queueSweep(); }, 120); // дебаунс 120 мс
-  }
-  function queueSweep() {
-    if (rafQueued) return;
-    rafQueued = true;
-    requestAnimationFrame(() => { rafQueued = false; sweep(); });
-  }
-
-  function sweep() {
-    // обрабатываем добавленные узлы, а не весь документ
-    pendingNodes.forEach(node => {
-      if (!(node instanceof Element)) return;
-      if (node.matches && node.matches('.bubble')) processBubble(node);
-      if (node.querySelectorAll) node.querySelectorAll('.bubble').forEach(processBubble);
-    });
-    pendingNodes.length = 0;
-
-    // списки чатов: скрываем заблокированных
-    document.querySelectorAll('[data-peer-id]').forEach(node => {
-      const id = node.getAttribute('data-peer-id');
-      if (!isBlockedId(id)) return;
-      const item = node.closest('.chatlist-chat, .search-super-item, .row, li, .chat');
-      if (item) item.classList.add('rv-hidden');
-    });
-
-    if (settings.mode === 'hide') {
-      document.querySelectorAll('a[href*="t.me/"]').forEach(a => {
-        const u = usernameFromLink(a.getAttribute('href'));
-        if (u && isBlockedUsername(u)) a.classList.add('rv-hidden');
-      });
-    } else {
-      document.querySelectorAll('a[href*="t.me/"].rv-hidden').forEach(a => a.classList.remove('rv-hidden'));
-    }
-
-    captureUsernameFromProfile();
-    if (settings.antiAds) hideAds();
-    applyEnergyClass();
-  }
-
-  const pendingNodes = [];
-  const mo = new MutationObserver((records) => {
-    let useful = false;
-    for (const r of records) {
-      for (const n of r.addedNodes) {
-        if (n instanceof Element && (n.matches('.bubble, .chat, .chatlist-chat') || n.querySelector?.('.bubble'))) {
-          pendingNodes.push(n); useful = true;
-        }
-      }
-    }
-    if (useful) scheduleSweep();
-  });
-
-  /* ================================================================
-     7. ВКЛАДКА «ЧАТЫ»
-  ================================================================ */
-  function renderTabChats(body) {
-    const sec = el('div', 'rv-sec', 'Авторы в открытом чате');
-    body.appendChild(sec);
-
-    const map = new Map();
-    document.querySelectorAll('.bubble.is-in, .bubble:not(.is-out)').forEach(b => {
-      const id = getAuthorId(b);
-      if (id && !isBlockedId(id)) map.set(id, getAuthorName(b, id));
-    });
-    if (!map.size) body.appendChild(el('div', 'rv-empty', 'Открой чат с сообщениями.'));
-    [...map.entries()].forEach(([id, name]) => {
-      const row = el('div', 'rv-row');
-      row.appendChild(el('span', 'rv-name', `${name} (${id})`));
-      const btn = el('button', 'rv-btn rv-add', 'В игнор');
-      btn.addEventListener('click', () => {
-        blocked[id] = { name, username: null, added: Date.now() };
-        saveBlocked(); renderPanel(); scheduleSweep();
-        toast('В игноре.');
-      });
-      row.appendChild(btn);
-      body.appendChild(row);
-    });
-
-    body.appendChild(toggleRow('Блокировка случайной отправки', settings.sendLock, (v) => {
-      settings.sendLock = v; saveSettings(); mountSendLock();
-    }, 'Замок у поля ввода + подтверждение перед голосовым, стикером и звонком.'));
-
-    const sec2 = el('div', 'rv-sec', 'Навигация');
-    body.appendChild(sec2);
-    const bStart = el('button', 'rv-btn rv-back', 'В начало (№1)');
-    bStart.style.width = '100%';
-    bStart.addEventListener('click', goToFirstMessage);
-    body.appendChild(bStart);
-    body.appendChild(el('div', 'rv-note', 'Переход к сообщению №1; если удалено — пробуются №2–5.'));
-  }
-
-  function goToFirstMessage() {
-    const chatId = currentChatId();
-    if (!chatId) { toast('Открой чат.'); return; }
-    // приватная группа/канал — t.me/c/<internalId>/1; публичная — t.me/<username>/1
-    const info = document.querySelector('.chat-info');
-    const unameLink = info?.querySelector('a[href*="t.me/"]');
-    const uname = unameLink ? usernameFromLink(unameLink.getAttribute('href')) : null;
-    const tryMid = (mid) => {
-      if (window.appDialogsManager && appChatManager) { /* noop */ }
-      // внутренняя навигация Web K
-      try {
-        if (window.appImManager && appImManager.setInnerPeer) {
-          const pid = chatId.startsWith('-') ? chatId : Number(chatId);
-          appImManager.setInnerPeer({ peerId: pid, mid });
-          return true;
-        }
-      } catch (e) {}
-      // fallback по ссылке
-      const url = chatId.startsWith('-')
-        ? (uname ? `https://t.me/${uname}/${mid}` : null)
-        : (uname ? `https://t.me/${uname}/${mid}` : null);
-      if (!url && chatId.startsWith('-')) {
-        // приватный peer без юзернейма — нужен внутренний id
-        toast('Для приватного чата нужен внутренний id — используй внутреннюю навигацию.');
-        return false;
-      }
-      if (url) location.href = url;
-      return !!url;
-    };
-    let mid = 1;
-    const attempt = () => {
-      if (tryMid(mid)) {
-        // проверяем, появилось ли сообщение
-        setTimeout(() => {
-          const found = document.querySelector(`.bubble[data-mid="${mid}"], #message-${mid}`);
-          if (!found && mid < 5) { mid++; attempt(); }
-          else if (found) found.scrollIntoView({ block: 'center' });
-          else toast('Первые сообщения недоступны.');
-        }, 1200);
-      }
-    };
-    attempt();
-  }
-
-  /* ---------- замок отправки ---------- */
-  let sendLockMounted = false;
-  function mountSendLock() {
-    const wrap = document.querySelector('.chat-input, .input-message-container, .rows-scroll-container');
-    if (!wrap) return;
-    let btn = document.getElementById('rv-sendlock');
-    if (!btn) {
-      btn = el('button', 'rv-lockbtn', '🔓');
-      btn.id = 'rv-sendlock';
-      wrap.style.position = wrap.style.position || 'relative';
-      wrap.appendChild(btn);
-      btn.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        settings.sendLock = !settings.sendLock; saveSettings();
-        btn.textContent = settings.sendLock ? '🔒' : '🔓';
-        toast(settings.sendLock ? 'Отправка заблокирована.' : 'Отправка разблокирована.');
-      });
-    }
-    btn.textContent = settings.sendLock ? '🔒' : '🔓';
-    sendLockMounted = true;
-  }
-
-  function sendGuardCapture(e) {
-    if (!settings.sendLock) return false;
-    const sendBtn = e.target.closest('.btn-send, .btn-circle-send, [class*="send"], .chat-input-send');
-    const isVoice = !!e.target.closest('.btn-record, .record, [class*="record"], .btn-circle-microphone');
-    const isSticker = !!e.target.closest('.sticker, .emoticons, [class*="sticker"]');
-    if (sendBtn || isVoice || isSticker) {
-      e.preventDefault(); e.stopPropagation();
-      confirmDialog('Замок включён: отправить?').then(ok => { if (ok) e.target.click(); });
-      return true;
-    }
-    return false;
-  }
-
-  /* ---------- перехват /mute и Enter ---------- */
-  const CMD_RE = /^\s*\/mute\b/i;
-  let pendingMuteBubble = null;
-
-  function interceptComposer(e) {
-    const input = e.target.closest('.input-message-input[contenteditable], textarea, .input-message-input');
-    if (!input) return;
-    if (e.type === 'keydown' && (e.key === 'Enter') && !e.shiftKey) {
-      const text = (input.textContent || input.value || '').trim();
-      if (CMD_RE.test(text)) {
-        e.preventDefault(); e.stopPropagation();
-        runMuteCommand(input, text);
-      } else if (settings.sendLock) {
-        e.preventDefault(); e.stopPropagation();
-        confirmDialog('Замок: отправить сообщение?').then(ok => {
-          if (ok) { e.target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }
-        });
-      }
-    }
-  }
-
-  function composerText() {
-    const input = document.querySelector('.input-message-input[contenteditable], .input-message-input, textarea');
-    return (input?.textContent || input?.value || '').trim();
-  }
-
-  function clearComposer() {
-    const input = document.querySelector('.input-message-input[contenteditable], .input-message-input, textarea');
-    if (!input) return;
-    if (input.isContentEditable) input.textContent = '';
-    else input.value = '';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-
-  function runMuteCommand(input, text) {
-    const reply = document.querySelector('.reply');
-    let targetBubble = null;
-    if (reply) {
-      // находим .bubble, к которому привязан ответ
-      const container = reply.closest('.input-message-container, .chat-input') || document;
-      const midAttr = reply.getAttribute('data-mid') || reply.getAttribute('data-reply-to');
-      targetBubble = midAttr
-        ? document.querySelector(`.bubble[data-mid="${midAttr}"]`)
-        : null;
-      if (!targetBubble) {
-        // ближайший сверху исходный .bubble
-        const all = [...document.querySelectorAll('.bubble')];
-        targetBubble = all.reverse().find(b => b.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING);
-      }
-    }
-    clearComposer();
-    if (!targetBubble) { toast('/mute: ответь на сообщение цели.'); return; }
-    const authorId = getAuthorId(targetBubble);
-    if (authorId) {
-      blocked[authorId] = { name: getAuthorName(targetBubble, authorId), username: null, added: Date.now() };
-      saveBlocked(); scheduleSweep();
-      toast('Автор добавлен в игнор.');
-    }
-    chainDeleteForEveryone(targetBubble);
-  }
-
-  /* ---------- цепочка удаления «у всех» ---------- */
-  async function chainDeleteForEveryone(bubble) {
-    try {
-      const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, view: window });
-      bubble.dispatchEvent(ev);
-      await sleep(350);
-      // контекстное меню Web K
-      const menu = document.querySelector('.contextmenu, .btn-menu, [class*="contextmenu"], .popup .btn-menu');
-      if (!menu) { toast('Меню не открылось — локальное скрытие.'); return; }
-      const delBtn = [...menu.querySelectorAll('.btn-menu-item, button, .btn')]
-        .find(b => /удалить|delete/i.test(b.textContent || ''));
-      if (!delBtn) { toast('Пункт «Удалить» не найден.'); return; }
-      delBtn.click();
-      await sleep(600);
-      // окно подтверждения с галочкой «удалить у всех»
-      const popup = document.querySelector('.popup, .confirmation-popup, [class*="popup"]');
-      const ok = await (async () => {
-        if (!popup) return false;
-        const cb = [...popup.querySelectorAll('input[type="checkbox"], .checkbox-field')]
-          .find(c => /всех|all|также|also/i.test((c.closest('label') || c.parentElement)?.textContent || ''));
-        if (cb) {
-          const input = cb.tagName === 'INPUT' ? cb : cb.querySelector('input');
-          (input || cb).click();
-          await sleep(200);
-        }
-        const yes = [...popup.querySelectorAll('button, .btn')]
-          .find(b => /удалить|delete|ok|да/i.test(b.textContent || '') && !/отмена|cancel/i.test(b.textContent || ''));
-        if (yes) { yes.click(); return true; }
-        return false;
-      })();
-      toast(ok ? 'Запрос на удаление отправлен.' : 'Подтверждение не найдено.');
-    } catch (err) {
-      toast('Ошибка цепочки удаления.');
-    }
-  }
-
-  /* ================================================================
-     8. ВКЛАДКА «ОГРАНИЧЕНИЯ»
-  ================================================================ */
-  let massDeleteRunning = false;
-  let massDeleteStop = false;
-
-  function renderTabLimits(body) {
-    body.appendChild(toggleRow('Реакция на скрытый элемент: краш (иначе — тихое скрытие)',
-      settings.mode === 'crash', (v) => {
-        settings.mode = v ? 'crash' : 'hide'; saveSettings(); scheduleSweep(); renderPanel();
-      }, '«Краш»: шуточный полноэкранный оверлей с перезапуском через 1,4 с.'));
-
-    const secU = el('div', 'rv-sec', 'Добавить по @юзернейму');
-    body.appendChild(secU);
-    const inp = el('input', 'rv-input');
-    inp.placeholder = '@username';
-    const btnU = el('button', 'rv-btn rv-add', 'Заблокировать');
-    btnU.style.width = '100%';
-    btnU.addEventListener('click', () => {
-      const u = normUser(inp.value);
-      if (!/^[a-z0-9_]{3,}$/i.test(u)) { toast('Некорректный юзернейм.'); return; }
-      if (getEntryByUsername(u)) { toast('Уже в списке.'); return; }
-      blocked['u_' + u] = { name: '@' + u, username: u, added: Date.now() };
-      saveBlocked(); renderPanel(); scheduleSweep();
-      toast('@' + u + ' заблокирован.');
-    });
-    body.append(inp, btnU);
-
-    const secList = el('div', 'rv-sec', 'Заблокированные');
-    body.appendChild(secList);
-    const entries = Object.entries(blocked);
-    if (!entries.length) body.appendChild(el('div', 'rv-empty', 'Список пуст.'));
-    entries.forEach(([id, rec]) => {
-      const row = el('div', 'rv-row');
-      row.appendChild(el('span', 'rv-name', `${rec.name}${rec.username ? ' @' + rec.username : ''} (${id})`));
-      const btn = el('button', 'rv-btn rv-back', 'Вернуть');
-      btn.addEventListener('click', () => { delete blocked[id]; saveBlocked(); renderPanel(); scheduleSweep(); toast('Возвращён.'); });
-      row.appendChild(btn);
-      body.appendChild(row);
-    });
-
-    const secD = el('div', 'rv-sec', 'Удаление своих сообщений');
-    body.appendChild(secD);
-    const b1 = el('button', 'rv-btn rv-warn', 'Удалить все свои здесь (у всех)');
-    b1.style.width = '100%';
-    b1.addEventListener('click', () => confirmMassDelete(false));
-    const b2 = el('button', 'rv-btn rv-warn', 'Удалить свои во всех группах');
-    b2.style.width = '100%'; b2.style.marginTop = '6px';
-    b2.addEventListener('click', () => confirmMassDelete(true));
-    const bStop = el('button', 'rv-btn rv-stop', 'Стоп удаление');
-    bStop.style.width = '100%'; bStop.style.marginTop = '6px';
-    bStop.addEventListener('click', () => { massDeleteStop = true; toast('Остановка…'); });
-    body.append(b1, b2, bStop);
-
-    body.appendChild(el('div', 'rv-note',
-      '/mute — введи в ответе на сообщение цели: автор уйдёт в игнор и запустится удаление. Сервер разрешает «удалить у всех» только в личке или в группе с правами админа; в обычной группе без прав выполнится локальное скрытие.'));
-  }
-
-  /* ---------- подтверждение массового удаления (ввод слова до закрытия окна) ---------- */
-  async function confirmMassDelete(allGroups) {
-    return new Promise((resolve) => {
-      const m = el('div', 'rv-modal');
-      const box = el('div', 'rv-modal-box');
-      const title = allGroups ? 'ВО ВСЕХ ГРУППАХ' : `в чате «${currentChatTitle()}»`;
-      box.innerHTML = `<div style="font-weight:700;margin-bottom:8px">Удалить все свои сообщения ${title}?</div>
-        <div style="color:#8e8e93;margin-bottom:10px">Введи слово <b>${allGroups ? 'ГРУППЫ' : 'УДАЛИТЬ'}</b>:</div>
-        <input class="rv-input" id="rv-delword" autocomplete="off">
-        <div style="display:flex;gap:8px;margin-top:6px">
-          <button class="rv-btn rv-add" id="rv-ok" style="flex:1">Подтвердить</button>
-          <button class="rv-btn rv-stop" id="rv-no" style="flex:1">Отмена</button>
-        </div>`;
-      m.appendChild(box);
-      document.body.appendChild(m);
-      const input = box.querySelector('#rv-delword');
-      const word = allGroups ? 'ГРУППЫ' : 'УДАЛИТЬ';
-      const finish = (go) => { m.remove(); resolve(go); };
-      box.querySelector('#rv-ok').addEventListener('click', () => {
-        if (input.value.trim().toUpperCase() === word) finish(true);
-        else { toast('Неверное слово.'); input.classList.add('rv-pulse'); setTimeout(() => input.classList.remove('rv-pulse'), 1100); }
-      });
-      box.querySelector('#rv-no').addEventListener('click', () => finish(false));
-      m.addEventListener('click', (e) => { if (e.target === m) finish(false); });
-    }).then(async (ok) => {
-      if (!ok) return;
-      if (allGroups) await deleteInAllGroups();
-      else await deleteMyMessagesHere();
-    });
-  }
-
-  /* ---------- удалить свои сообщения в текущем чате ---------- */
-  async function deleteMyMessagesHere() {
-    if (massDeleteRunning) { toast('Уже идёт удаление.'); return; }
-    massDeleteRunning = true; massDeleteStop = false;
-    let deleted = 0;
-    try {
-      // многоразовое выделение через контекстное меню
-      for (let pass = 0; pass < 200 && !massDeleteStop; pass++) {
-        const mine = [...document.querySelectorAll('.bubble.is-out')]
-          .find(b => !b.classList.contains('rv-deleting'));
-        if (!mine) break;
-        // подгружаем историю вверх
-        const scroller = document.querySelector('.scrollable, .bubbles-inner, .chat-container');
-        if (scroller) scroller.scrollTop = 0;
-        await sleep(250);
-        mine.classList.add('rv-deleting');
-        mine.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-        await sleep(400);
-        const menu = document.querySelector('.contextmenu, .btn-menu, [class*="contextmenu"]');
-        if (!menu) { mine.classList.remove('rv-deleting'); continue; }
-        const del = [...menu.querySelectorAll('.btn-menu-item, button, .btn')]
-          .find(b => /удалить|delete/i.test(b.textContent || ''));
-        if (!del) { mine.classList.remove('rv-deleting'); continue; }
-        del.click();
-        await sleep(500);
-        const popup = document.querySelector('.popup, .confirmation-popup, [class*="popup"]');
-        if (popup) {
-          const cb = [...popup.querySelectorAll('input[type="checkbox"], .checkbox-field')]
-            .find(c => /всех|all|также|also/i.test((c.closest('label') || c.parentElement)?.textContent || ''));
-          if (cb) (cb.tagName === 'INPUT' ? cb : cb.querySelector('input') || cb).click();
-          await sleep(150);
-          const yes = [...popup.querySelectorAll('button, .btn')]
-            .find(b => /удалить|delete/i.test(b.textContent || '') && !/отмена|cancel/i.test(b.textContent || ''));
-          if (yes) yes.click();
-        }
-        deleted++;
-        toast(`Удалено: ${deleted}`);
-        await sleep(450); // пауза от FloodWait
-        mine.remove();
-      }
-    } finally {
-      massDeleteRunning = false;
-      toast(massDeleteStop ? `Остановлено. Удалено: ${deleted}` : `Готово. Удалено: ${deleted}`);
-    }
-  }
-
-  /* ---------- удалить свои сообщения во всех группах ---------- */
-  function collectGroups() {
-    // жёсткая фильтрация: только группы/супергруппы; лички — положительный userId без типа группы;
-    // каналы — отрицательный peerId с типом channel. Web K помечает диалоги data-peer-id + классы.
-    const groups = new Map();
-    document.querySelectorAll('.chatlist-chat, .chat, li.chat').forEach(item => {
-      const pid = item.getAttribute('data-peer-id') ||
-                  item.querySelector('[data-peer-id]')?.getAttribute('data-peer-id');
-      if (!pid) return;
-      const title = item.querySelector('.peer-title, .dialog-title, .user-title')?.textContent.trim() || pid;
-      const isChannel = !!item.querySelector('.is-channel, .channel, [data-peer-id^="-10"], [class*="channel"]') ||
-                       /канал|channel/i.test(item.className || '');
-      const isGroup = /group|supergroup|мегагрупп|групп/i.test(item.className || '') ||
-                      item.querySelector('.is-group, .group, [class*="group"]');
-      if (isChannel) return;                       // каналы пропускаем
-      if (!isGroup && isUserId(pid)) return;       // личка пропускаем
-      groups.set(pid, title);
-    });
-    return [...groups.entries()];
-  }
-
-  async function deleteInAllGroups() {
-    const groups = collectGroups();
-    if (!groups.length) { toast('Группы не найдены.'); return; }
-    // выбор с чекбоксами
-    const chosen = await new Promise((resolve) => {
-      const m = el('div', 'rv-modal');
-      const box = el('div', 'rv-modal-box');
-      box.innerHTML = `<div style="font-weight:700;margin-bottom:8px">Найдено групп: ${groups.length}. Сними важные:</div>
-        <div id="rv-grlist" style="max-height:40vh;overflow-y:auto"></div>
-        <div style="display:flex;gap:8px;margin-top:10px">
-          <button class="rv-btn rv-add" id="rv-go" style="flex:1">Далее</button>
-          <button class="rv-btn rv-stop" id="rv-no" style="flex:1">Отмена</button>
-        </div>`;
-      const list = box.querySelector('#rv-grlist');
-      groups.forEach(([pid, title]) => {
-        const row = el('div', 'rv-row');
-        const lab = document.createElement('label');
-        lab.style.display = 'flex'; lab.style.alignItems = 'center'; lab.style.gap = '8px'; lab.style.flex = '1';
-        const cb = document.createElement('input');
-        cb.type = 'checkbox'; cb.checked = true; cb.dataset.pid = pid;
-        lab.append(cb, document.createTextNode(title));
-        row.appendChild(lab);
-        list.appendChild(row);
-      });
-      m.appendChild(box);
-      document.body.appendChild(m);
-      const finish = (v) => { m.remove(); resolve(v); };
-      box.querySelector('#rv-go').addEventListener('click', () =>
-        finish([...list.querySelectorAll('input:checked')].map(i => i.dataset.pid)));
-      box.querySelector('#rv-no').addEventListener('click', () => finish(null));
-    });
-    if (!chosen) return;
-    // прогресс в localStorage — можно продолжить после сворачивания WebView
-    let prog = lsGet(LS.ghostProgress, { queue: chosen, idx: 0, deleted: 0 }) || { queue: chosen, idx: 0, deleted: 0 };
-    prog.queue = chosen;
-    massDeleteRunning = true; massDeleteStop = false;
-    try {
-      for (; prog.idx < prog.queue.length && !massDeleteStop; prog.idx++) {
-        const pid = prog.queue[prog.idx];
-        // открыть группу через внутреннюю навигацию
-        try {
-          if (window.appImManager && appImManager.setInnerPeer) appImManager.setInnerPeer({ peerId: Number(pid) });
-        } catch (e) {}
-        await sleep(1200);
-        let n = 0;
-        for (let pass = 0; pass < 100 && !massDeleteStop; pass++) {
-          const mine = [...document.querySelectorAll('.bubble.is-out')]
-            .find(b => !b.classList.contains('rv-deleting'));
-          if (!mine) break;
-          const sc = document.querySelector('.scrollable, .bubbles-inner');
-          if (sc) sc.scrollTop = 0;
-          await sleep(200);
-          mine.classList.add('rv-deleting');
-          mine.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-          await sleep(400);
-          const menu = document.querySelector('.contextmenu, .btn-menu, [class*="contextmenu"]');
-          const del = menu && [...menu.querySelectorAll('.btn-menu-item, button, .btn')]
-            .find(b => /удалить|delete/i.test(b.textContent || ''));
-          if (del) {
-            del.click();
-            await sleep(500);
-            const popup = document.querySelector('.popup, .confirmation-popup, [class*="popup"]');
-            if (popup) {
-              const cb = [...popup.querySelectorAll('input[type="checkbox"], .checkbox-field')]
-                .find(c => /всех|all|также|also/i.test((c.closest('label') || c.parentElement)?.textContent || ''));
-              if (cb) (cb.tagName === 'INPUT' ? cb : cb.querySelector('input') || cb).click();
-              await sleep(150);
-              const yes = [...popup.querySelectorAll('button, .btn')]
-                .find(b => /удалить|delete/i.test(b.textContent || '') && !/отмена|cancel/i.test(b.textContent || ''));
-              if (yes) yes.click();
-            }
-            n++; prog.deleted++;
-          }
-          toast(`Группа ${prog.idx + 1}/${prog.queue.length} · удалено: ${n}`);
-          await sleep(450);
-          mine.remove();
-        }
-        lsSet(LS.ghostProgress, prog);
-      }
-      lsSet(LS.ghostProgress, { queue: [], idx: 0, deleted: 0 });
-      toast(massDeleteStop ? 'Остановлено. Прогресс сохранён.' : 'Все группы обработаны.');
-    } finally {
-      massDeleteRunning = false;
-    }
-  }
-
-  /* ================================================================
-     9. ВКЛАДКА «ПРИЗРАК»: анти-прочтение + антиудаление
-  ================================================================ */
-  const READ_RE = /messages\.readHistory|channels\.readHistory|messages\.readMessageContents/;
-
-  function wrapGhost() {
-    // 1) Worker.postMessage — Web K гоняет MTProto через воркеры
-    if (!Worker.prototype.__rvWrapped) {
-      const orig = Worker.prototype.postMessage;
-      Worker.prototype.postMessage = function (msg, ...rest) {
-        if (settings.ghost && !settings.ghostOnce && isReadRequest(msg)) {
-          return; // глотаем запрос прочтения
-        }
-        if (settings.ghostOnce && isReadRequest(msg)) {
-          settings.ghostOnce = false; saveSettings(); // разовый пропуск
-        }
-        return orig.call(this, msg, ...rest);
-      };
-      Worker.prototype.__rvWrapped = true;
-    }
-    // 2) WebSocket.send — на случай прямого сокета
-    if (!WebSocket.prototype.__rvWrapped) {
-      const origS = WebSocket.prototype.send;
-      WebSocket.prototype.send = function (data, ...rest) {
-        try {
-          const s = typeof data === 'string' ? data : '';
-          if (settings.ghost && !settings.ghostOnce && READ_RE.test(s)) return;
-        } catch (e) {}
-        return origS.call(this, data, ...rest);
-      };
-      WebSocket.prototype.__rvWrapped = true;
-    }
-    // 3) fetch — на случай HTTP-слоя
-    if (!window.fetch.__rvWrapped) {
-      const origF = window.fetch;
-      window.fetch = function (url, opts, ...rest) {
-        try {
-          const body = opts && opts.body ? String(opts.body) : '';
-          if (settings.ghost && !settings.ghostOnce && READ_RE.test(String(url)) ) {
-            return Promise.resolve(new Response('{}', { status: 200 }));
-          }
-          if (settings.ghost && !settings.ghostOnce && READ_RE.test(body)) {
-            return Promise.resolve(new Response('{}', { status: 200 }));
-          }
-        } catch (e) {}
-        return origF.call(this, url, opts, ...rest);
-      };
-      window.fetch.__rvWrapped = true;
-    }
-  }
-
-  function isReadRequest(msg) {
-    try {
-      const s = typeof msg === 'string' ? msg : JSON.stringify(msg);
-      return READ_RE.test(s);
-    } catch (e) { return false; }
-  }
-
-  function ghostIndicator() {
     const fab = document.getElementById('rv-fab');
     if (!fab) return;
-    fab.style.borderColor = settings.ghost ? '#30d158' : '#ff453a';
-  }
-
-  function renderTabGhost(body) {
-    body.appendChild(el('div', 'rv-sec', 'Невидимка (без двух галочек)'));
-    body.appendChild(toggleRow('Анти-прочтение', settings.ghost, (v) => {
-      settings.ghost = v; saveSettings(); wrapGhost(); ghostIndicator();
-      toast(v ? 'Невидимка активна.' : 'Невидимка выключена.');
-    }, 'Блокируются messages.readHistory, channels.readHistory и readMessageContents на уровне Worker/WebSocket/fetch. Внимание: ответ в чат, реакция или голос в опросе всё равно засчитают прочтение на сервере Telegram.'));
-
-    const bOnce = el('button', 'rv-btn rv-back', 'Отметить прочитанным (разово)');
-    bOnce.style.width = '100%';
-    bOnce.addEventListener('click', () => {
-      settings.ghostOnce = true; saveSettings();
-      toast('Следующий запрос прочтения будет пропущен.');
-    });
-    body.appendChild(bOnce);
-
-    body.appendChild(el('div', 'rv-sec', 'Антиудаление сообщений'));
-    body.appendChild(toggleRow('Кэшировать входящие', settings.antiDelete, (v) => {
-      settings.antiDelete = v; saveSettings();
-    }, 'Сохраняются только сообщения, успевшие прийти при открытом WebView. При удалении или правке появляется плашка с оригиналом.'));
-    const bClear = el('button', 'rv-btn rv-stop', 'Очистить кэш сообщений');
-    bClear.style.width = '100%'; bClear.style.marginTop = '6px';
-    bClear.addEventListener('click', () => {
-      msgCache = {};
-      try { lsSet(LS.cache, {}); } catch (e) {}
-      if (idb) {
-        try { idb.transaction('msgs', 'readwrite').objectStore('msgs').clear(); } catch (e) {}
-      }
-      document.querySelectorAll('.rv-ghostplaque').forEach(p => p.remove());
-      toast('Кэш очищен.');
-    });
-    body.appendChild(bClear);
-  }
-
-  /* ---------- антиудаление ---------- */
-  function attachTypeOf(b) {
-    if (b.querySelector('video, .video, .round')) return 'video';
-    if (b.querySelector('.sticker')) return 'sticker';
-    if (b.querySelector('.audio, .voice, .audio-message')) return 'voice';
-    if (b.querySelector('img, .photo, .media-photo')) return 'photo';
-    return 'text';
-  }
-
-  function bubbleKey(b) {
-    const chat = currentChatId() || 'unknown';
-    const mid = bubbleMid(b);
-    if (!mid) return null;
-    return chat + ':' + mid;
-  }
-
-  function antiDeleteScan(b) {
-    if (!b.classList.contains('is-in')) return;
-    const key = bubbleKey(b);
-    if (!key) return;
-    const textEl = b.querySelector('.message, .bubble-content, .text-content');
-    const text = (textEl?.textContent || '').trim();
-    const prev = msgCache[key];
-    if (!prev) {
-      if (!text && !b.querySelector('.media-photo, .photo, video, .sticker, .audio')) return;
-      const rec = {
-        k: key, chat: currentChatId(), mid: bubbleMid(b),
-        author: getAuthorName(b, getAuthorId(b) || '?'),
-        t: Date.now(), text: text.slice(0, 1500), attach: attachTypeOf(b)
-      };
-      cachePut(key, rec); idbPut(rec);
-    } else if (prev.text && text && text !== prev.text && !prev.edited) {
-      prev.edited = true; prev.newText = text.slice(0, 1500);
-      cachePut(key, prev); idbPut(prev);
-      showPlaque(b, `Изменено · Было: ${prev.text.slice(0, 120)}`, key);
-    }
-  }
-
-  function showPlaque(bubble, text, key) {
-    if (bubble.querySelector('.rv-ghostplaque')) return;
-    const p = el('div', 'rv-ghostplaque');
-    const clear = el('button', 'rv-clear', 'очистить');
-    clear.addEventListener('click', (e) => {
-      e.stopPropagation(); p.remove(); cacheRemove(key); idbDelete(key);
-    });
-    p.appendChild(clear);
-    p.appendChild(document.createTextNode(' 👻 ' + text));
-    bubble.appendChild(p);
-  }
-
-  // ловим удаление из DOM (не из-за прокрутки): периодическая сверка кэша
-  let delCheckTimer = 0;
-  function startDeleteWatcher() {
-    clearInterval(delCheckTimer);
-    delCheckTimer = setInterval(() => {
-      if (!settings.antiDelete || document.hidden) return;
-      for (const key of Object.keys(msgCache)) {
-        const [chat, mid] = key.split(':');
-        if (String(currentChatId()) !== String(chat)) continue;
-        const inDom = document.querySelector(`.bubble[data-mid="${mid}"], #message-${mid}, .bubble[data-mid="${mid}"]`);
-        if (!inDom) {
-          const rec = msgCache[key];
-          delete msgCache[key]; idbDelete(key);
-          try { lsSet(LS.cache, msgCache); } catch (e) {}
-          toast(`👻 Удалено собеседником: «${(rec.text || rec.attach).slice(0, 80)}»`, 5000);
-        }
-      }
-    }, 3000);
+    const count = Object.keys(blocked).length;
+    fab.textContent = count ? `RV\n${count}` : 'RV';
   }
 
   /* ================================================================
-     10. ВКЛАДКА «ЗАЩИТА»
+     5. СПИСОК БЛОКИРОВКИ
   ================================================================ */
-  function renderTabGuard(body) {
-    body.appendChild(el('div', 'rv-sec', 'Анти-шок (размытие входящего медиа)'));
-    body.appendChild(toggleRow('Мгновенный блюр входящего', settings.antiShock, (v) => {
-      settings.antiShock = v; saveSettings(); scheduleSweep();
-    }, 'Новые фото/видео/стикеры/GIF размываются до нажатия «Показать». Подозрительный тёмно-красный контент определяется локально на 64×64-canvas.'));
-    const rowT = el('div', 'rv-row');
-    rowT.appendChild(el('span', 'rv-name', `Порог красного: ${settings.shockThreshold}%`));
-    const rng = document.createElement('input');
-    rng.type = 'range'; rng.min = 5; rng.max = 40; rng.value = settings.shockThreshold;
-    rng.style.width = '110px';
-    rng.addEventListener('change', () => {
-      settings.shockThreshold = Number(rng.value); saveSettings(); renderPanel();
-    });
-    rowT.appendChild(rng);
-    body.appendChild(rowT);
+  function addBlocked(id, username, name) {
+    id = String(id || '').trim();
+    username = normUser(username);
+    if (!id && !username) return false;
 
-    body.appendChild(el('div', 'rv-sec', 'Антилаг и антикраш'));
-    body.appendChild(toggleRow('Анти-юникод-бомбы', settings.antilag, (v) => {
-      settings.antilag = v; saveSettings(); scheduleSweep();
-    }, 'Zalgo-диакритика, bidi- и невидимые управляющие, простыни без пробелов заменяются заглушкой.'));
-    body.appendChild(toggleRow('Антикраш-стикеры', settings.antiCrashStickers, (v) => {
-      settings.antiCrashStickers = v; saveSettings(); scheduleSweep();
-    }, `Лимит одновременно анимированных стикеров: ${settings.maxStickers}. Лишние заменяются плашкой.`));
-    body.appendChild(toggleRow('Антискам: вырезать все входящие ссылки', settings.antiscam, (v) => {
-      settings.antiscam = v; saveSettings(); scheduleSweep();
-    }, 'Во входящих сообщениях снимаются href, клики блокируются, текст ссылки заменяется невидимым символом.'));
-    body.appendChild(toggleRow('Анти-подмена ссылок', settings.antiSpoof, (v) => {
-      settings.antiSpoof = v; saveSettings();
-    }, 'Если видимый текст ссылки не совпадает с href — переход останавливается, показывается настоящий URL.'));
-    body.appendChild(toggleRow('Скрывать рекламу Telegram', settings.antiAds, (v) => {
-      settings.antiAds = v; saveSettings(); scheduleSweep();
-    }, 'Прячутся официальные спонсорские блоки. Обычные рекламные посты от имени админов канала этим не удаляются.'));
+    const key = id || `u_${username}`;
+    blocked[key] = {
+      id: id || null,
+      username: username || null,
+      name: name || username || id || 'Unknown',
+      t: Date.now()
+    };
+    saveBlocked();
+    return true;
   }
 
-  /* ---------- анти-шок ---------- */
-  function analyzeMedia(img) {
-    return new Promise((resolve) => {
-      if (settings.energyMax) { resolve({ red: 0 }); return; } // макс. экономия — без canvas
-      const run = () => {
-        try {
-          const c = document.createElement('canvas');
-          c.width = 64; c.height = 64;
-          const ctx = c.getContext('2d', { willReadFrequently: true });
-          ctx.drawImage(img, 0, 0, 64, 64);
-          const d = ctx.getImageData(0, 0, 64, 64).data;
-          let red = 0, total = 0;
-          for (let i = 0; i < d.length; i += 4) {
-            const r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
-            if (a < 60) continue;
-            total++;
-            // тёмно-красный/багровый
-            if (r > 70 && r > g * 1.5 && r > b * 1.4 && g < 110 && b < 110) red++;
-          }
-          resolve({ red: total ? (red / total) * 100 : 0 });
-        } catch (e) { resolve({ red: 0 }); }
-      };
-      if (img.tagName === 'VIDEO') {
-        if (img.readyState >= 2) run();
-        else { img.addEventListener('loadeddata', run, { once: true }); setTimeout(run, 1500); }
-      } else if (img.complete) run();
-      else { img.addEventListener('load', run, { once: true }); setTimeout(run, 1500); }
-    });
+  function removeBlocked(key) {
+    if (!blocked[key]) return;
+    delete blocked[key];
+    saveBlocked();
+    toast('Удалено из списка');
   }
 
-  async function antiShockProcess(b) {
-    if (!b.classList.contains('is-in')) return;
-    const medias = b.querySelectorAll('.media-photo img, .photo img, video, .sticker img, .gif img, .media-round video, .round video');
-    for (const m of medias) {
-      if (m.__rvShockDone) continue;
-      m.__rvShockDone = true;
-      if (settings.energy && !settings.antiShock) {
-        // энергосбережение: стоп автовоспроизведения до тапа
-        if (m.tagName === 'VIDEO') {
-          m.pause(); m.autoplay = false; m.loop = false;
-          const play = () => { m.play().catch(() => {}); };
-          m.addEventListener('pointerdown', play, { once: true });
-        }
-        continue;
+  function toggleBlocked(id, username, name) {
+    const key = id || getEntryByUsername(username);
+    if (key && blocked[key]) {
+      removeBlocked(key);
+      return false;
+    }
+    addBlocked(id, username, name);
+    toast('Добавлено в список');
+    return true;
+  }
+
+  function isBlocked(id, username) {
+    return isBlockedId(id) || isBlockedUsername(username);
+  }
+
+  /* ================================================================
+     6. ПОЛУЧЕНИЕ ДАННЫХ СООБЩЕНИЯ
+  ================================================================ */
+  function getMessageText(bubble) {
+    if (!bubble) return '';
+    const el = bubble.querySelector('.message, .text-content, .message-text');
+    return (el || bubble).textContent || '';
+  }
+
+  function getMessageKey(bubble) {
+    const chat = currentChatId() || 'unknown';
+    const mid = bubbleMid(bubble) || Math.random().toString(36).slice(2);
+    return `${chat}_${mid}`;
+  }
+
+  function getMessageRecord(bubble) {
+    const id = getAuthorId(bubble);
+    const text = getMessageText(bubble);
+    const mid = bubbleMid(bubble);
+    return {
+      k: getMessageKey(bubble),
+      id,
+      name: getAuthorName(bubble, id),
+      text,
+      mid,
+      chat: currentChatId(),
+      t: Date.now()
+    };
+  }
+
+  /* ================================================================
+     7. АНТИУДАЛЕНИЕ
+  ================================================================ */
+  function saveMessage(bubble) {
+    if (!settings.antiDelete || !bubble) return;
+    const rec = getMessageRecord(bubble);
+    if (!rec.text && !bubble.querySelector('img, video, audio')) return;
+    cachePut(rec.k, rec);
+    idbPut(rec);
+  }
+
+  function restoreDeleted(rec) {
+    if (!rec) return;
+    const plaque = document.createElement('div');
+    plaque.className = 'rv-ghostplaque';
+    plaque.dataset.rvKey = rec.k;
+    plaque.innerHTML = '';
+    const title = document.createElement('b');
+    title.textContent = 'Удалённое сообщение';
+    const text = document.createElement('div');
+    text.textContent = rec.text || '[медиа или вложение]';
+    const info = document.createElement('small');
+    info.textContent = `${rec.name || 'Автор неизвестен'} · сохранено локально`;
+    plaque.append(title, text, info);
+    const chat = document.querySelector('.bubbles, .messages-container, .chat-content');
+    if (chat) chat.appendChild(plaque);
+  }
+
+  function scanDeleted() {
+    if (!settings.antiDelete) return;
+    const seen = new Set();
+    document.querySelectorAll('[data-mid], .message-list-item, .bubble').forEach(b => {
+      if (!b.isConnected) return;
+      const key = getMessageKey(b);
+      seen.add(key);
+      saveMessage(b);
+    });
+    Object.entries(msgCache).forEach(([key, rec]) => {
+      if (!seen.has(key) && rec.chat === currentChatId()) {
+        const exists = document.querySelector(`[data-rv-key="${CSS.escape(key)}"]`);
+        if (!exists) restoreDeleted(rec);
       }
-      if (!settings.antiShock && !settings.energy) continue;
-      const wrap = m.closest('.media-photo, .photo, .sticker, .gif, .media-round, .round') || m;
-      wrap.classList.add('rv-shockblur');
-      const { red } = await analyzeMedia(m);
-      const suspicious = red >= settings.shockThreshold;
-      const tag = el('button', 'rv-shocktag', suspicious ? '⚠ Скрыто: подозрительный контент' : 'Показать');
-      tag.addEventListener('click', (e) => {
-        e.stopPropagation();
-        wrap.classList.remove('rv-shockblur');
-        if (m.tagName === 'VIDEO') m.play().catch(() => {});
-        tag.remove();
+    });
+  }
+
+  /* ================================================================
+     8. СКРЫТИЕ ЗАБЛОКИРОВАННЫХ
+  ================================================================ */
+  function hideBubble(bubble) {
+    if (!bubble || bubble.dataset.rvProcessed === '1') return;
+    bubble.dataset.rvProcessed = '1';
+    const id = getAuthorId(bubble);
+    const name = getAuthorName(bubble, id);
+    if (!isBlocked(id, name)) return;
+
+    bubble.classList.add('rv-hidden');
+    const chip = document.createElement('button');
+    chip.className = 'rv-chip';
+    chip.textContent = 'Показать';
+    chip.addEventListener('click', () => {
+      bubble.classList.remove('rv-hidden');
+      chip.remove();
+    });
+    bubble.appendChild(chip);
+  }
+
+  function scanMessages() {
+    document.querySelectorAll('.bubble, .message-list-item, [data-mid]').forEach(hideBubble);
+  }
+
+  /* ================================================================
+     9. АНТИШОК
+  ================================================================ */
+  function checkShock(bubble) {
+    if (!settings.antiShock || !bubble) return;
+    const text = getMessageText(bubble);
+    const threshold = Number(settings.shockThreshold) || 15;
+    if (text.length < threshold) return;
+    bubble.classList.add('rv-shockwrap');
+    const content = bubble.querySelector('.message, .text-content, .message-text');
+    if (content) content.classList.add('rv-shockblur');
+    const btn = document.createElement('button');
+    btn.className = 'rv-shocktag';
+    btn.textContent = 'Показать сообщение';
+    btn.addEventListener('click', () => {
+      if (content) content.classList.remove('rv-shockblur');
+      btn.remove();
+    });
+    bubble.appendChild(btn);
+  }
+
+  /* ================================================================
+     10. АНТИЛАГ И СТИКЕРЫ
+  ================================================================ */
+  function checkSticker(bubble) {
+    if (!settings.antiCrashStickers || !bubble) return;
+    const stickers = bubble.querySelectorAll('img, video, canvas');
+    if (stickers.length <= Number(settings.maxStickers || 12)) return;
+    bubble.classList.add('rv-hidden');
+    const btn = document.createElement('button');
+    btn.className = 'rv-stickertag';
+    btn.textContent = `Скрыто медиа: ${stickers.length}`;
+    btn.addEventListener('click', () => {
+      bubble.classList.remove('rv-hidden');
+      btn.remove();
+    });
+    bubble.appendChild(btn);
+  }
+
+  function checkLag(bubble) {
+    if (!settings.antilag || !bubble) return;
+    const media = bubble.querySelectorAll('video, canvas, img');
+    if (media.length > 20) {
+      media.forEach(el => {
+        if (el.tagName === 'VIDEO') {
+          try { el.pause(); } catch (e) {}
+        }
       });
-      wrap.parentElement?.insertBefore(tag, wrap.nextSibling);
-      b.appendChild(tag);
-      if (suspicious) continue; // не размываем обратно
     }
   }
 
-  /* ---------- антилаг ---------- */
-  const ZALGO_RE = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/g;
-  const BIDI_RE = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
-  function isLagBomb(text) {
-    if (!text) return false;
-    const zalgo = (text.match(ZALGO_RE) || []).length;
-    if (text.length > 40 && zalgo / text.length > 0.25) return true;
-    if ((text.match(BIDI_RE) || []).length > 3) return true;
-    if (/\S{400,}/.test(text)) return true; // простыня без пробелов
-    return false;
+  /* ================================================================
+     11. ОБРАБОТКА СООБЩЕНИЙ
+  ================================================================ */
+  function processBubble(bubble) {
+    if (!bubble || !bubble.isConnected) return;
+    saveMessage(bubble);
+    hideBubble(bubble);
+    checkShock(bubble);
+    checkSticker(bubble);
+    checkLag(bubble);
   }
 
-  function antilagProcess(b) {
-    if (!b.classList.contains('is-in')) return;
-    const t = b.querySelector('.message, .text-content, .bubble-content');
-    if (!t || t.__rvLagDone) return;
-    if (!isLagBomb(t.textContent)) return;
-    t.__rvLagDone = true;
-    const original = t.innerHTML;
-    t.textContent = '';
-    t.appendChild(el('span', '', '⛔ Скрыт лаг-текст'));
-    const show = el('button', 'rv-lagtag', 'Показать без форматирования');
-    show.addEventListener('click', (e) => {
-      e.stopPropagation();
-      t.innerHTML = original.replace(/<[^>]+>/g, ' ');
-      show.remove();
+  function processAll() {
+    document.querySelectorAll('.bubble, .message-list-item, [data-mid]').forEach(processBubble);
+  }
+  /* ================================================================
+     12. ПЕРЕТАСКИВАНИЕ FAB И ПАНЕЛИ
+  ================================================================ */
+  function saveFabPos(x, y) {
+    lsSet(LS.fabpos, { x, y });
+  }
+
+  function loadFabPos() {
+    return lsGet(LS.fabpos, null);
+  }
+
+  function makeDraggable(el, handle, save) {
+    let startX = 0, startY = 0, origX = 0, origY = 0;
+    let dragging = false;
+
+    handle.addEventListener('pointerdown', e => {
+      if (e.target.closest('button, input, label')) return;
+      dragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      const r = el.getBoundingClientRect();
+      origX = r.left;
+      origY = r.top;
+      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
     });
-    t.appendChild(show);
+
+    handle.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      el.style.left = `${Math.max(0, Math.min(innerWidth - el.offsetWidth, origX + dx))}px`;
+      el.style.top = `${Math.max(0, Math.min(innerHeight - el.offsetHeight, origY + dy))}px`;
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+    });
+
+    const stop = e => {
+      if (!dragging) return;
+      dragging = false;
+      const r = el.getBoundingClientRect();
+      if (save) save(r.left, r.top);
+      try { handle.releasePointerCapture(e.pointerId); } catch (err) {}
+    };
+
+    handle.addEventListener('pointerup', stop);
+    handle.addEventListener('pointercancel', stop);
   }
 
-  /* ---------- антикраш-стикеры ---------- */
-  let liveStickers = 0;
-  function stickerGuardProcess(b) {
-    if (!b.classList.contains('is-in')) return;
-    const stickers = b.querySelectorAll('.sticker, .sticker-set, [data-doc-id], canvas, .rlottie, lottie-player');
-    stickers.forEach(s => {
-      if (s.__rvStDone) return;
-      s.__rvStDone = true;
-      const docId = s.getAttribute('data-doc-id') || s.getAttribute('data-sticker-set');
-      if (docId && settings.stickerBlacklist[docId]) {
-        s.classList.add('rv-hidden');
+  /* ================================================================
+     13. ПАНЕЛЬ RVANKA
+  ================================================================ */
+  let panel = null;
+  let activeTab = 'main';
+
+  function closePanel() {
+    if (panel) panel.remove();
+    panel = null;
+  }
+
+  function makeButton(text, cls, action) {
+    const b = document.createElement('button');
+    b.className = `rv-btn ${cls || ''}`;
+    b.textContent = text;
+    b.addEventListener('click', action);
+    return b;
+  }
+
+  function makeRow(name, control) {
+    const row = document.createElement('div');
+    row.className = 'rv-row';
+    const label = document.createElement('span');
+    label.className = 'rv-name';
+    label.textContent = name;
+    row.append(label, control);
+    return row;
+  }
+
+  function makeToggle(name, key) {
+    const wrap = document.createElement('label');
+    wrap.className = 'rv-toggle';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = !!settings[key];
+    input.addEventListener('change', () => {
+      settings[key] = input.checked;
+      saveSettings();
+      toast(`${name}: ${input.checked ? 'включено' : 'выключено'}`);
+    });
+    const slider = document.createElement('span');
+    slider.className = 'rv-sl';
+    wrap.append(input, slider);
+    return makeRow(name, wrap);
+  }
+
+  function makeNumberSetting(name, key, min, max) {
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = min;
+    input.max = max;
+    input.value = settings[key];
+    input.className = 'rv-input';
+    input.style.width = '76px';
+    input.addEventListener('change', () => {
+      let v = Number(input.value);
+      if (!Number.isFinite(v)) v = min;
+      settings[key] = Math.max(min, Math.min(max, v));
+      input.value = settings[key];
+      saveSettings();
+    });
+    return makeRow(name, input);
+  }
+
+  function renderMain(tabBody) {
+    tabBody.appendChild(makeToggle('Антиудаление', 'antiDelete'));
+    tabBody.appendChild(makeToggle('Антишок', 'antiShock'));
+    tabBody.appendChild(makeNumberSetting('Порог антишока', 'shockThreshold', 5, 500));
+    tabBody.appendChild(makeToggle('Антилаг', 'antilag'));
+    tabBody.appendChild(makeToggle('Защита от стикеров', 'antiCrashStickers'));
+    tabBody.appendChild(makeNumberSetting('Макс. медиа', 'maxStickers', 1, 100));
+    tabBody.appendChild(makeToggle('Антискам', 'antiscam'));
+    tabBody.appendChild(makeToggle('Антиспуф', 'antiSpoof'));
+    tabBody.appendChild(makeToggle('Антиреклама', 'antiAds'));
+    tabBody.appendChild(makeToggle('Энергосбережение', 'energy'));
+    tabBody.appendChild(makeToggle('Макс. энергосбережение', 'energyMax'));
+    tabBody.appendChild(makeToggle('Блокировка отправки', 'sendLock'));
+  }
+
+  function renderBlocked(tabBody) {
+    const input = document.createElement('input');
+    input.className = 'rv-input';
+    input.placeholder = 'ID или @username';
+    tabBody.appendChild(input);
+
+    const add = makeButton('Добавить', 'rv-add', () => {
+      const value = input.value.trim();
+      if (!value) return toast('Введи ID или username');
+      if (value.startsWith('@') || /^[A-Za-z][A-Za-z0-9_]{3,}$/.test(value)) {
+        addBlocked('', value, value);
+      } else if (isUserId(value)) {
+        addBlocked(value, '', `ID ${value}`);
+      } else {
+        toast('Некорректный ID или username');
         return;
       }
-      // отключаем автозапуск до нажатия
-      s.querySelectorAll('video, canvas').forEach(v => {
-        if (v.tagName === 'VIDEO') { v.pause(); v.autoplay = false; }
+      input.value = '';
+      renderPanel(activeTab);
+    });
+    tabBody.appendChild(add);
+
+    const list = document.createElement('div');
+    const entries = Object.entries(blocked);
+    if (!entries.length) {
+      const empty = document.createElement('div');
+      empty.className = 'rv-empty';
+      empty.textContent = 'Список пуст';
+      list.appendChild(empty);
+    }
+
+    entries.forEach(([key, rec]) => {
+      const row = document.createElement('div');
+      row.className = 'rv-row';
+      const name = document.createElement('span');
+      name.className = 'rv-name';
+      name.textContent = `${rec.name || key} ${rec.username ? '@' + rec.username : ''}`;
+      row.append(name, makeButton('Удалить', 'rv-stop', () => {
+        removeBlocked(key);
+        renderPanel(activeTab);
+      }));
+      list.appendChild(row);
+    });
+    tabBody.appendChild(list);
+  }
+
+  function renderSettings(tabBody) {
+    const reset = makeButton('Сбросить настройки', 'rv-warn', () => {
+      settings = Object.assign({}, DEFAULT_SETTINGS);
+      saveSettings();
+      toast('Настройки сброшены');
+      renderPanel(activeTab);
+    });
+    tabBody.appendChild(reset);
+    tabBody.appendChild(makeButton('Очистить кэш сообщений', 'rv-stop', () => {
+      msgCache = {};
+      lsSet(LS.cache, msgCache);
+      toast('Кэш очищен');
+    }));
+    tabBody.appendChild(makeButton('Скрыть панель', 'rv-stop', closePanel));
+  }
+
+  function renderPanel(tab) {
+    activeTab = tab || 'main';
+    closePanel();
+    panel = document.createElement('div');
+    panel.className = 'rv-panel';
+    panel.id = 'rv-panel';
+
+    const head = document.createElement('div');
+    head.className = 'rv-head';
+    const title = document.createElement('span');
+    title.className = 'rv-title';
+    title.textContent = 'RVANKA · HARDMUTE';
+    const close = document.createElement('button');
+    close.className = 'rv-x';
+    close.textContent = '✕';
+    close.addEventListener('click', closePanel);
+    head.append(title, close);
+    panel.appendChild(head);
+
+    const tabs = document.createElement('div');
+    tabs.className = 'rv-tabs';
+    const tabNames = [
+      ['main', 'Функции'],
+      ['blocked', 'Блок'],
+      ['settings', 'Настройки']
+    ];
+    tabNames.forEach(([key, label]) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      if (activeTab === key) b.classList.add('on');
+      b.addEventListener('click', () => renderPanel(key));
+      tabs.appendChild(b);
+    });
+    panel.appendChild(tabs);
+
+    const body = document.createElement('div');
+    body.className = 'rv-body';
+    if (activeTab === 'main') renderMain(body);
+    else if (activeTab === 'blocked') renderBlocked(body);
+    else renderSettings(body);
+
+    panel.appendChild(body);
+    document.body.appendChild(panel);
+
+    const pos = loadFabPos();
+    panel.style.left = pos && Number.isFinite(pos.x) ? `${pos.x}px` : '12px';
+    panel.style.top = pos && Number.isFinite(pos.y) ? `${pos.y}px` : '90px';
+    makeDraggable(panel, head, (x, y) => saveFabPos(x, y));
+  }
+  /* ================================================================
+     14. КНОПКА RVANKA
+  ================================================================ */
+  function createFab() {
+    if (document.getElementById('rv-fab')) return;
+
+    const fab = document.createElement('button');
+    fab.className = 'rv-fab';
+    fab.id = 'rv-fab';
+    fab.textContent = 'RV';
+    fab.title = 'RVANKA HARDMUTE';
+
+    const pos = loadFabPos();
+    fab.style.left = pos && Number.isFinite(pos.x) ? `${pos.x}px` : 'auto';
+    fab.style.top = pos && Number.isFinite(pos.y) ? `${pos.y}px` : 'auto';
+    fab.style.right = pos ? 'auto' : '16px';
+    fab.style.bottom = pos ? 'auto' : '130px';
+
+    fab.addEventListener('click', () => {
+      if (panel) closePanel();
+      else renderPanel(activeTab);
+    });
+
+    document.body.appendChild(fab);
+    makeDraggable(fab, fab, saveFabPos);
+    updateBadge();
+  }
+
+  /* ================================================================
+     15. АНТИРЕКЛАМА
+  ================================================================ */
+  function checkAds() {
+    if (!settings.antiAds) return;
+    const selectors = [
+      '. sponsored-message',
+      '.sponsored-message',
+      '.ads-message',
+      '[data-sponsored="true"]',
+      '.ad-container'
+    ];
+    selectors.forEach(sel => {
+      document.querySelectorAll(sel).forEach(el => {
+        if (el.closest('#rv-panel, #rv-fab')) return;
+        el.classList.add('rv-adhidden');
       });
-      if (liveStickers >= settings.maxStickers) {
-        const tag = el('button', 'rv-stickertag', 'Стикер скрыт (антикраш)');
-        tag.addEventListener('click', (e) => {
-          e.stopPropagation();
-          s.classList.remove('rv-hidden');
-          s.style.visibility = 'visible';
+    });
+  }
+
+  /* ================================================================
+     16. АНТИСКАМ
+  ================================================================ */
+  function checkScam(bubble) {
+    if (!settings.antiscam || !bubble) return;
+    const text = getMessageText(bubble).toLowerCase();
+    const patterns = [
+      /free\s+gift/i,
+      /free\s+stars/i,
+      /claim\s+your\s+prize/i,
+      /выиграл.{0,30}(приз|подарок)/i,
+      /получи.{0,30}(бесплатно|подарок)/i,
+      /раздача.{0,30}(звезд|подарков)/i,
+      /подтверд.{0,30}(аккаунт|личность)/i
+    ];
+    if (!patterns.some(p => p.test(text))) return;
+    if (bubble.querySelector('.rv-scamtag')) return;
+
+    const tag = document.createElement('button');
+    tag.className = 'rv-stickertag rv-scamtag';
+    tag.textContent = '⚠ Возможный спам — показать';
+    tag.addEventListener('click', () => {
+      toast('Будь осторожен со ссылками и просьбами о данных');
+      tag.remove();
+    });
+    bubble.appendChild(tag);
+  }
+
+  /* ================================================================
+     17. АНТИСПУФ
+  ================================================================ */
+  function checkSpoof(bubble) {
+    if (!settings.antiSpoof || !bubble) return;
+    const links = bubble.querySelectorAll('a[href]');
+    for (const link of links) {
+      const shown = (link.textContent || '').trim();
+      const href = link.href || '';
+      const username = usernameFromLink(href);
+      if (shown.startsWith('@') && username && normUser(shown) !== normUser(username)) {
+        if (bubble.querySelector('.rv-spooftag')) return;
+        const tag = document.createElement('button');
+        tag.className = 'rv-stickertag rv-spooftag';
+        tag.textContent = '⚠ Ссылка не совпадает с текстом';
+        tag.addEventListener('click', () => {
+          toast(`Ссылка ведёт на ${username}`);
           tag.remove();
         });
-        s.classList.add('rv-hidden');
-        s.parentElement?.insertBefore(tag, s.nextSibling);
-      } else {
-        liveStickers++;
-        // ставим на паузу до ручного нажатия
-        s.style.animationPlayState = 'paused';
-        s.addEventListener('pointerdown', () => {
-          s.style.animationPlayState = 'running';
-          s.querySelectorAll('video').forEach(v => v.play().catch(() => {}));
-        }, { once: true });
-      }
-      // блокировка пака в один тап
-      if (docId) {
-        const ban = el('button', 'rv-stickertag', '🚫 Бан пака');
-        ban.addEventListener('click', (e) => {
-          e.stopPropagation();
-          settings.stickerBlacklist[docId] = true; saveSettings();
-          toast('Стикерпак заблокирован.');
-          scheduleSweep();
-        });
-        b.appendChild(ban);
-      }
-    });
-  }
-
-  /* ---------- антискам: вырезание ссылок ---------- */
-  const URL_TEXT_RE = /(https?:\/\/[^\s<>"']+|t\.me\/[^\s<>"']+|[a-z0-9-]+\.(?:ru|com|net|org|io|me|cc|su|xyz)\b[^\s<>"']*)/gi;
-
-  function antiscamProcess(b) {
-    if (!b.classList.contains('is-in') || b.__rvScamDone) return;
-    b.__rvScamDone = true;
-    b.querySelectorAll('a').forEach(a => {
-      const href = a.getAttribute('href') || '';
-      if (/^(https?:|tg:)/i.test(href) || href.includes('t.me')) {
-        a.removeAttribute('href');
-        a.setAttribute('data-rv-dead', '1');
-        a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); }, true);
-        a.textContent = '\u200B'.repeat(Math.max(a.textContent.length, 1));
-      }
-    });
-    // текстовые URL в тексте
-    const t = b.querySelector('.message, .text-content');
-    if (t && !t.__rvScamTextDone) {
-      t.__rvScamTextDone = true;
-      if (URL_TEXT_RE.test(t.textContent)) {
-        walkTextNodes(t, (node) => {
-          if (node.nodeType === 3 && URL_TEXT_RE.test(node.nodeValue)) {
-            node.nodeValue = node.nodeValue.replace(URL_TEXT_RE, () => '\u200B\u200B\u200B');
-          }
-        });
+        bubble.appendChild(tag);
+        return;
       }
     }
-  }
-
-  function walkTextNodes(root, fn) {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    nodes.forEach(fn);
-  }
-
-  /* ---------- анти-подмена ссылок ---------- */
-  function domainOf(u) {
-    try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return null; }
-  }
-
-  function antiSpoofHandler(e) {
-    if (!settings.antiSpoof) return;
-    const a = e.target.closest('a[href]');
-    if (!a) return;
-    const href = a.getAttribute('href') || '';
-    if (!/^(https?:|tg:)/i.test(href)) return;
-    const visible = (a.textContent || '').trim();
-    const hrefDom = domainOf(href);
-    const visibleDom = domainOf(/^https?:\/\//i.test(visible) ? visible : 'https://' + visible);
-    if (hrefDom && visibleDom && hrefDom !== visibleDom) {
-      e.preventDefault(); e.stopPropagation();
-      modal(`<div style="font-weight:700;color:#ff6961">⚠ Подмена ссылки!</div>
-        <div style="margin-top:6px">Показывает: <span class="rv-url">${visible}</span></div>
-        <div>Ведёт на: <span class="rv-url">${href}</span></div>
-        <div style="display:flex;gap:8px;margin-top:12px">
-          <button class="rv-btn rv-add" data-rv="1" style="flex:1">Перейти всё равно</button>
-          <button class="rv-btn rv-stop" data-rv="" style="flex:1">Закрыть</button>
-        </div>`).then(v => { if (v === '1') window.open(href, '_blank', 'noopener'); });
-    }
-  }
-
-  /* ---------- антиреклама ---------- */
-  function hideAds() {
-    const sel = [
-      '.is-sponsored', '[class*="sponsored"]', '[class*="Sponsored"]',
-      '.bubble-sponsored', '.ad-banner', '[class*="ad-badge"]',
-      '.message-ad', '[data-sponsored="1"]', '.sponsored-message',
-      '.search-super-item.is-sponsored', '.btn-menu-item-sponsor'
-    ].join(',');
-    document.querySelectorAll(sel).forEach(n => n.classList.add('rv-adhidden'));
   }
 
   /* ================================================================
-     11. ВКЛАДКА «ЭНЕРГОСБЕРЕЖЕНИЕ»
+     18. БЛОКИРОВКА ОТПРАВКИ
   ================================================================ */
-  function applyEnergyClass() {
-    document.body.classList.toggle('rv-energy', !!(settings.energy || settings.energyMax));
-  }
-
-  function renderTabEnergy(body) {
-    body.appendChild(toggleRow('Экономия заряда', settings.energy, (v) => {
-      settings.energy = v; saveSettings(); applyEnergyClass(); scheduleSweep();
-    }, 'Отключаются backdrop-filter, тени, переходы и лишние анимации интерфейса. Автовоспроизведение видео, GIF и кружочков — только по нажатию.'));
-    body.appendChild(toggleRow('Максимальная экономия', settings.energyMax, (v) => {
-      settings.energyMax = v; saveSettings(); scheduleSweep();
-    }, 'Дополнительно отключается тяжёлый canvas-анализ пикселей в анти-шок фильтре — остаётся лёгкий CSS-блюр до «Показать».'));
-    body.appendChild(el('div', 'rv-note', 'При уходе WebView в фон медиа ставится на паузу, наблюдатели и проверки приостанавливаются.'));
-  }
-
-  /* ---------- visibilitychange: пауза в фоне ---------- */
-  let bgPaused = false;
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      bgPaused = true;
-      clearInterval(delCheckTimer); delCheckTimer = 0;
-      try { mo.disconnect(); } catch (e) {}
-      document.querySelectorAll('video').forEach(v => v.pause());
-    } else if (bgPaused) {
-      bgPaused = false;
-      try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
-      startDeleteWatcher();
-      scheduleSweep();
-    }
-  });
-
-  /* ================================================================
-     12. ГЛОБАЛЬНЫЕ ПЕРЕХВАТЫ КЛИКОВ
-  ================================================================ */
-  function handleBlockedHit(msg) {
-    if (settings.mode === 'crash') fakeCrash();
-    else toast(msg);
-  }
-
-  document.addEventListener('click', (e) => {
-    if (sendGuardCapture(e)) return;
-    antiSpoofHandler(e);
-
-    const peerEl = e.target.closest('[data-peer-id]');
-    if (peerEl && isBlockedId(peerEl.getAttribute('data-peer-id'))) {
-      e.preventDefault(); e.stopPropagation();
-      handleBlockedHit('Пользователь в игноре. Вернуть — в меню RVANKA.');
-      return;
-    }
-    const a = e.target.closest('a[href*="t.me/"]');
-    if (a) {
-      const u = usernameFromLink(a.getAttribute('href'));
-      if (u && isBlockedUsername(u)) {
-        e.preventDefault(); e.stopPropagation();
-        handleBlockedHit('Ссылка отключена: пользователь в игноре.');
-      }
-    }
-  }, true);
-
-  document.addEventListener('keydown', interceptComposer, true);
-  document.addEventListener('pointerdown', (e) => {
-    // голосовые/звонки при включённом замке
+  function setupSendLock() {
     if (!settings.sendLock) return;
-    if (e.target.closest('.btn-record, .record, [class*="record"], .phone, [class*="call"], .btn-call')) {
-      e.preventDefault(); e.stopPropagation();
-      confirmDialog('Замок: действительно запустить?').then(ok => { if (ok) e.target.click(); });
-    }
-  }, true);
+    document.querySelectorAll('.input-message-container, .chat-input').forEach(el => {
+      if (el.dataset.rvLock === '1') return;
+      el.dataset.rvLock = '1';
+      el.style.opacity = '.65';
+      el.title = 'Отправка сообщений отключена в RVANKA';
+      const blocker = e => {
+        if (!settings.sendLock) return;
+        if (e.target.closest('.rv-panel, .rv-fab')) return;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        toast('Отправка заблокирована');
+      };
+      el.addEventListener('keydown', blocker, true);
+      el.addEventListener('click', blocker, true);
+    });
+  }
 
   /* ================================================================
-     13. БЕЗОПАСНЫЙ СТАРТ (Android WebView)
+     19. ПРИМЕНЕНИЕ ФУНКЦИЙ К СООБЩЕНИЯМ
   ================================================================ */
-  function boot() {
-    injectStyles();
-    idbOpen().then(db => { idb = db; });
-    mountUI();
-    mountSendLock();
-    wrapGhost();
-    ghostIndicator();
-    applyEnergyClass();
-    startDeleteWatcher();
-    try {
-      mo.observe(document.body, { childList: true, subtree: true });
-    } catch (e) {}
-    scheduleSweep();
-    // повторные попытки монтажа (Web K пересоздаёт DOM)
-    setInterval(() => { mountUI(); mountSendLock(); }, 3000);
-    // перехват вставки /mute при клике по кнопке отправки
-    document.addEventListener('click', (e) => {
-      if (e.target.closest('.btn-send, .btn-circle-send, [class*="send"]')) {
-        const text = composerText();
-        if (CMD_RE.test(text)) {
-          e.preventDefault(); e.stopPropagation();
-          const input = document.querySelector('.input-message-input[contenteditable], .input-message-input, textarea');
-          runMuteCommand(input, text);
+  function processAdvanced(bubble) {
+    checkScam(bubble);
+    checkSpoof(bubble);
+  }
+
+  function processEverything() {
+    processAll();
+    document.querySelectorAll('.bubble, .message-list-item, [data-mid]').forEach(processAdvanced);
+    checkAds();
+    setupSendLock();
+  }
+  /* ================================================================
+     20. НАБЛЮДАТЕЛЬ ЗА ИЗМЕНЕНИЯМИ DOM
+  ================================================================ */
+  let observer = null;
+  let scanScheduled = false;
+
+  function scheduleScan() {
+    if (scanScheduled) return;
+    scanScheduled = true;
+    requestAnimationFrame(() => {
+      scanScheduled = false;
+      processEverything();
+    });
+  }
+
+  function startObserver() {
+    if (observer) {
+      try { observer.disconnect(); } catch (e) {}
+    }
+
+    observer = new MutationObserver(mutations => {
+      let relevant = false;
+      for (const mutation of mutations) {
+        if (mutation.type === 'childList' && mutation.addedNodes.length) {
+          relevant = true;
+          break;
+        }
+        if (mutation.type === 'attributes') {
+          relevant = true;
+          break;
         }
       }
-    }, true);
+      if (relevant) scheduleScan();
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-mid', 'data-peer-id', 'class']
+    });
   }
 
-  function waitBody() {
-    if (document.head && document.body) { boot(); return; }
-    setTimeout(waitBody, 100);
+  /* ================================================================
+     21. ОБРАБОТКА СООБЩЕНИЙ ПРИ ПЕРЕХОДЕ В ЧАТ
+  ================================================================ */
+  let lastChat = null;
+
+  function checkChatChange() {
+    const chat = currentChatId();
+    if (chat !== lastChat) {
+      lastChat = chat;
+      scheduleScan();
+    }
   }
+
+  /* ================================================================
+     22. ЭНЕРГОСБЕРЕЖЕНИЕ
+  ================================================================ */
+  function applyEnergyMode() {
+    if (!settings.energy && !settings.energyMax) return;
+
+    document.querySelectorAll('video').forEach(v => {
+      try {
+        v.pause();
+        v.removeAttribute('autoplay');
+      } catch (e) {}
+    });
+
+    if (settings.energyMax) {
+      document.querySelectorAll('img, video, canvas').forEach(el => {
+        if (!el.closest('#rv-panel, #rv-fab')) {
+          el.style.contentVisibility = 'auto';
+        }
+      });
+    }
+  }
+
+  /* ================================================================
+     23. ПЕРИОДИЧЕСКАЯ ПРОВЕРКА
+  ================================================================ */
+  let periodicTimer = null;
+
+  function startPeriodic() {
+    if (periodicTimer) clearInterval(periodicTimer);
+
+    periodicTimer = setInterval(() => {
+      try {
+        checkChatChange();
+        processEverything();
+        scanDeleted();
+        applyEnergyMode();
+      } catch (e) {
+        console.warn('[RVANKA] periodic error:', e);
+      }
+    }, settings.energyMax ? 5000 : 2500);
+  }
+
+  /* ================================================================
+     24. ВОССТАНОВЛЕНИЕ IDB
+  ================================================================ */
+  async function restoreCacheFromIDB() {
+    if (!idb) return;
+    try {
+      const tx = idb.transaction('msgs', 'readonly');
+      const store = tx.objectStore('msgs');
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const records = req.result || [];
+        records.forEach(rec => {
+          if (rec && rec.k && !msgCache[rec.k]) msgCache[rec.k] = rec;
+        });
+        lsSet(LS.cache, msgCache);
+      };
+    } catch (e) {}
+  }
+
+  /* ================================================================
+     25. КНОПКИ В ПРОФИЛЕ
+  ================================================================ */
+  function addProfileBlockButton() {
+    const profile = document.querySelector('.profile-content, .chat-info, .user-profile');
+    if (!profile || profile.querySelector('.rv-profile-block')) return;
+
+    const id = profile.querySelector('[data-peer-id]')?.getAttribute('data-peer-id');
+    const title = profile.querySelector('.peer-title')?.textContent.trim() || '';
+    const usernameEl = profile.querySelector('a[href*="t.me/"]');
+    const username = usernameEl ? usernameFromLink(usernameEl.href) : '';
+
+    if (!id && !username) return;
+
+    const btn = document.createElement('button');
+    btn.className = 'rv-btn rv-add rv-profile-block';
+    btn.textContent = isBlocked(id, username) ? 'Разблокировать' : 'Заблокировать';
+    btn.addEventListener('click', () => {
+      toggleBlocked(id, username, title);
+      btn.textContent = isBlocked(id, username) ? 'Разблокировать' : 'Заблокировать';
+      processEverything();
+    });
+
+    profile.appendChild(btn);
+  }
+
+  /* ================================================================
+     26. ЗАПУСК
+  ================================================================ */
+  async function boot() {
+    addStyle();
+    createFab();
+
+    idb = await idbOpen();
+    await restoreCacheFromIDB();
+
+    processEverything();
+    scanDeleted();
+    startObserver();
+    startPeriodic();
+
+    document.addEventListener('click', () => {
+      setTimeout(() => {
+        addProfileBlockButton();
+        checkChatChange();
+      }, 300);
+    }, true);
+
+    console.log('[RVANKA] HARDMUTE loaded');
+    toast('RVANKA загружена');
+  }
+  /* ================================================================
+     27. ФИНАЛЬНЫЙ ЗАПУСК
+  ================================================================ */
+  function safeBoot() {
+    if (!document.body) {
+      setTimeout(safeBoot, 100);
+      return;
+    }
+
+    boot().catch(err => {
+      console.error('[RVANKA] boot error:', err);
+      toast('Ошибка запуска RVANKA');
+    });
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', waitBody);
-    setTimeout(waitBody, 2000); // страховка
+    document.addEventListener('DOMContentLoaded', safeBoot, { once: true });
   } else {
-    waitBody();
+    safeBoot();
   }
+
 })();
