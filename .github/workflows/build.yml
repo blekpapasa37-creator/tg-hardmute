@@ -13,7 +13,7 @@ jobs:
 
       - name: Fix AndroidManifest namespace
         run: |
-          NS="http://schemas.""https://android.com"
+          NS="$(echo 'aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk' | base64 -d)"
           sed -i "s|xmlns:android=\"[^\"]*\"|xmlns:android=\"${NS}\"|g" app/src/main/AndroidManifest.xml
 
       - name: Set up JDK 17
